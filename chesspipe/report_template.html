@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess play style</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,.10);
+  --win: #2a78d6; --draw: #c3c2b7; --loss: #e34948;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --other: #c3c2b7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,.10);
+    --win: #3987e5; --draw: #52514e; --loss: #e66767;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --other: #52514e;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -.01em; }
+h2 { font-size: 19px; margin: 44px 0 4px; }
+h3 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
+p.sub, .note { color: var(--ink2); margin: 0 0 14px; font-size: 14px; }
+.note { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+a { color: inherit; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+.tiles { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.tile .label { color: var(--ink2); font-size: 13px; }
+.tile .value { font-size: 28px; font-weight: 600; line-height: 1.2; }
+.tile .sub { color: var(--muted); font-size: 12.5px; }
+ul.takeaways { margin: 0; padding-left: 18px; } ul.takeaways li { margin: 6px 0; }
+.rows { display: grid; grid-template-columns: minmax(90px, max-content) 1fr max-content; gap: 7px 12px; align-items: center; font-size: 13.5px; }
+.rows .lab { color: var(--ink2); overflow-wrap: anywhere; }
+.rows .val { font-variant-numeric: tabular-nums; text-align: right; }
+.rows .val small { color: var(--muted); }
+.track { display: flex; gap: 2px; height: 14px; min-width: 60px; }
+.track span { display: block; height: 100%; }
+.track span:first-child { border-radius: 4px 0 0 4px; } .track span:last-child { border-radius: 0 4px 4px 0; }
+.bars { display: grid; gap: 3px; }
+.bar { height: 12px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.barline { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--ink2); margin: 6px 0 10px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0,0,0,.15); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; display: none; z-index: 10; max-width: 260px; }
+#tip b { font-weight: 600; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p class="sub" id="subtitle"></p>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Takeaways</h2>
+  <div class="card"><ul class="takeaways" id="takeaways"></ul></div>
+
+  <h2>Rating</h2>
+  <p class="sub">End-of-day rating in each time control you play regularly.</p>
+  <div class="card"><div class="legend" id="ratingLegend"></div><div id="rating"></div></div>
+
+  <h2>Results by time control</h2>
+  <div class="card"><div class="legend" id="wdlLegend"></div><div class="rows" id="byClass"></div></div>
+
+  <h2>Openings</h2>
+  <p class="sub">Opening families with at least 10 games, most played first. Score counts a draw as half a win.</p>
+  <div class="grid">
+    <div class="card"><h3>As White</h3><p class="note" style="margin:0 0 10px">&nbsp;</p><div class="rows" id="openW"></div></div>
+    <div class="card"><h3>As Black</h3><p class="note" style="margin:0 0 10px">&nbsp;</p><div class="rows" id="openB"></div></div>
+  </div>
+
+  <h2>How your games end</h2>
+  <div class="grid">
+    <div class="card"><h3>Your wins</h3><div class="rows" id="termW" style="margin-top:10px"></div></div>
+    <div class="card"><h3>Your losses</h3><div class="rows" id="termL" style="margin-top:10px"></div></div>
+  </div>
+
+  <h2>Clock management</h2>
+  <div class="grid">
+    <div class="card"><h3>Average seconds per move</h3><div class="legend" id="phaseLegend"></div><div class="rows" id="timePhase"></div></div>
+    <div class="card"><h3>Clock left when the game ends</h3><p class="note" style="margin:0 0 10px">Share of your starting time still unused, at your lowest point in the game.</p><div class="rows" id="clockEnd"></div></div>
+  </div>
+
+  <h2>When you play</h2>
+  <div class="grid">
+    <div class="card"><h3>Score by hour of day</h3><p class="note" style="margin:0 0 6px">Hours with at least 15 games. Line marks 50%.</p><div id="byHour"></div></div>
+    <div class="card"><h3>Score by weekday</h3><p class="note" style="margin:0 0 6px">Line marks 50%.</p><div id="byWeekday"></div></div>
+  </div>
+
+  <h2>Sessions and momentum</h2>
+  <p class="sub">A session is a run of games with less than 30 minutes between them.</p>
+  <div class="grid">
+    <div class="card"><h3>Score by game number within a session</h3><div class="rows" id="bySession" style="margin-top:10px"></div></div>
+    <div class="card"><h3>Score in the next game, by previous result</h3><div class="rows" id="afterResult" style="margin-top:10px"></div>
+      <h3 style="margin-top:22px">Score by pre-game rating gap</h3><div class="rows" id="byGap" style="margin-top:10px"></div></div>
+  </div>
+
+  <h2>Move quality (Stockfish)</h2>
+  <div id="engine"></div>
+
+  <p class="note" id="footer"></p>
+</main>
+<div id="tip"></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const css = v => `var(--${v})`;
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const strip = s => String(s).replace(/^\d+ /, '');
+const n = x => Number(x).toLocaleString('en-US');
+const CLASS_COLOR = {rapid: 's1', blitz: 's2', bullet: 's3', daily: 'other'};
+
+// ---- tooltip ----
+const tipEl = $('tip');
+function tip(el, html) {
+  el.addEventListener('mousemove', e => {
+    tipEl.innerHTML = typeof html === 'function' ? html(e) : html; tipEl.style.display = 'block';
+    const w = tipEl.offsetWidth, x = e.clientX + 14 + w > innerWidth ? e.clientX - w - 14 : e.clientX + 14;
+    tipEl.style.left = x + 'px'; tipEl.style.top = (e.clientY + 14) + 'px';
+  });
+  el.addEventListener('mouseleave', () => tipEl.style.display = 'none');
+}
+function legend(id, items) {
+  $(id).innerHTML = items.map(([name, color]) => `<span><i style="background:${css(color)}"></i>${esc(name)}</span>`).join('');
+}
+function tiles(id, items) {
+  $(id).innerHTML = items.map(t => `<div class="card tile"><div class="label">${esc(t.label)}</div>
+    <div class="value">${esc(t.value)}</div><div class="sub">${esc(t.sub || '')}</div></div>`).join('');
+}
+// Win/draw/loss composition rows: label | 100% stacked bar | score + games
+function wdlRows(id, rows, label) {
+  const root = $(id); root.innerHTML = '';
+  rows.forEach(r => {
+    const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = label(r);
+    const track = document.createElement('div'); track.className = 'track';
+    [['wins','win'],['draws','draw'],['losses','loss']].forEach(([k, c]) => {
+      if (r[k] > 0) { const s = document.createElement('span'); s.style.cssText = `flex:${r[k]} 0 0;background:${css(c)}`; track.appendChild(s); }
+    });
+    const val = document.createElement('div'); val.className = 'val';
+    val.innerHTML = `${r.score.toFixed(0)}% <small>· ${n(r.games)}</small>`;
+    tip(track, `<b>${esc(label(r))}</b><br>${n(r.games)} games · score ${r.score}%<br>${r.wins} wins · ${r.draws} draws · ${r.losses} losses`);
+    root.append(lab, track, val);
+  });
+}
+// Horizontal bars: one or more series per row, value at the tip
+function barRows(id, rows, o) {
+  const root = typeof id === 'string' ? $(id) : id; root.innerHTML = '';
+  const max = o.max || Math.max(...rows.flatMap(r => o.series.map(s => r[s.key] || 0))) || 1;
+  rows.forEach(r => {
+    const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = o.label(r);
+    const bars = document.createElement('div'); bars.className = 'bars';
+    o.series.forEach(s => {
+      const v = r[s.key]; if (v == null) return;
+      const line = document.createElement('div'); line.className = 'barline';
+      line.innerHTML = `<div class="bar" style="width:calc(${(100 * v / max).toFixed(1)}% - 52px);background:${css(s.color)}"></div><span>${o.fmt(v)}</span>`;
+      tip(line, `<b>${esc(o.label(r))}</b>${o.series.length > 1 ? '<br>' + esc(s.name) : ''}<br>${o.fmt(v)}${o.extra ? '<br>' + o.extra(r, s) : ''}`);
+      bars.appendChild(line);
+    });
+    const val = document.createElement('div'); val.className = 'val'; val.innerHTML = o.right ? `<small>${o.right(r)}</small>` : '';
+    root.append(lab, bars, val);
+  });
+}
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+function niceTicks(lo, hi, count) {
+  const step0 = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v); return out;
+}
+// Multi-series time line with crosshair tooltip and end labels
+function lineChart(id, series, o = {}) {
+  const W = 800, H = 280, m = {l: 40, r: 64, t: 12, b: 26};
+  const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img'}); $(id).innerHTML = ''; $(id).appendChild(svg);
+  const all = series.flatMap(s => s.points);
+  const x0 = Math.min(...all.map(p => p.x)), x1 = Math.max(...all.map(p => p.x));
+  let y0 = Math.min(...all.map(p => p.y)), y1 = Math.max(...all.map(p => p.y));
+  const ticks = niceTicks(y0, y1, 4); y0 = Math.min(y0, ticks[0]); y1 = Math.max(y1, ticks[ticks.length - 1]);
+  const X = v => m.l + (v - x0) / (x1 - x0 || 1) * (W - m.l - m.r), Y = v => H - m.b - (v - y0) / (y1 - y0 || 1) * (H - m.t - m.b);
+  ticks.forEach(t => { el('line', {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: css('grid')}, svg);
+    el('text', {x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end'}, svg).textContent = o.yfmt ? o.yfmt(t) : t; });
+  const fmtX = o.xfmt || (v => new Date(v).toLocaleDateString('en-US', {month: 'short', year: '2-digit'}));
+  for (let i = 0; i <= 5; i++) { const v = x0 + (x1 - x0) * i / 5;
+    el('text', {x: X(v), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === 5 ? 'end' : 'middle'}, svg).textContent = fmtX(v); }
+  series.forEach(s => {
+    el('path', {d: s.points.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join(''), fill: 'none', stroke: css(s.color), 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}, svg);
+    const last = s.points[s.points.length - 1];
+    el('circle', {cx: X(last.x), cy: Y(last.y), r: 4, fill: css(s.color), stroke: css('surface'), 'stroke-width': 2}, svg);
+    const t = el('text', {x: X(last.x) + 8, y: Y(last.y) + 4}, svg); t.textContent = (o.yfmt ? o.yfmt(last.y) : last.y); t.style.fill = css('ink2');
+  });
+  const cross = el('line', {y1: m.t, y2: H - m.b, stroke: css('axis'), visibility: 'hidden'}, svg);
+  const hit = el('rect', {x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent'}, svg);
+  tip(hit, e => {
+    const box = svg.getBoundingClientRect(), vx = x0 + ((e.clientX - box.left) / box.width * W - m.l) / (W - m.l - m.r) * (x1 - x0);
+    cross.setAttribute('x1', X(vx)); cross.setAttribute('x2', X(vx)); cross.setAttribute('visibility', 'visible');
+    const lines = series.map(s => { let best = null; for (const p of s.points) { if (p.x <= vx) best = p; else break; }
+      return best ? `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${css(s.color)};margin-right:6px"></i>${esc(s.name)}: <b>${o.yfmt ? o.yfmt(best.y) : best.y}</b>` : null; }).filter(Boolean);
+    return `${(o.tipX || (v => new Date(v).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})))(vx)}<br>${lines.join('<br>')}`;
+  });
+  hit.addEventListener('mouseleave', () => cross.setAttribute('visibility', 'hidden'));
+}
+// Columns of score % with a 50% reference line
+function scoreColumns(id, rows, label) {
+  const W = 460, H = 200, m = {l: 30, r: 8, t: 10, b: 22};
+  const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img'}); $(id).innerHTML = ''; $(id).appendChild(svg);
+  const top = Math.max(60, Math.ceil(Math.max(...rows.map(r => r.score)) / 10) * 10);
+  const Y = v => H - m.b - v / top * (H - m.t - m.b), band = (W - m.l - m.r) / rows.length, bw = Math.min(24, band - 2);
+  for (let t = 0; t <= top; t += 20) { el('line', {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: css(t ? 'grid' : 'axis')}, svg);
+    el('text', {x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end'}, svg).textContent = t + '%'; }
+  rows.forEach((r, i) => {
+    const cx = m.l + band * (i + .5), y = Y(r.score), h = H - m.b - y, rr = Math.min(4, h);
+    const p = el('path', {d: `M${cx - bw / 2} ${H - m.b}V${y + rr}q0 ${-rr} ${rr} ${-rr}h${bw - 2 * rr}q${rr} 0 ${rr} ${rr}V${H - m.b}Z`, fill: css('s1')}, svg);
+    el('text', {x: cx, y: H - 6, 'text-anchor': 'middle'}, svg).textContent = label(r);
+    const hit = el('rect', {x: cx - band / 2, y: m.t, width: band, height: H - m.t - m.b, fill: 'transparent'}, svg);
+    tip(hit, `<b>${esc(label(r, true))}</b><br>Score ${r.score}% · ${n(r.games)} games<br>${r.wins} wins · ${r.draws} draws · ${r.losses} losses`);
+  });
+  el('line', {x1: m.l, x2: W - m.r, y1: Y(50), y2: Y(50), stroke: css('ink2'), 'stroke-width': 1}, svg);
+}
+
+// ---------------- page ----------------
+const S = D.summary[0];
+$('title').textContent = `${D.user} · chess play style`;
+$('subtitle').textContent = `${n(S.games)} chess.com games from ${S.first_game} to ${S.last_game}, against ${n(S.opponents)} different opponents.`;
+$('footer').textContent = `Generated ${D.generated} from the chess.com public API. Times are in this computer's timezone.`;
+const main = D.by_class.filter(c => c.games >= 20);
+tiles('tiles', [
+  {label: 'Games', value: n(S.games), sub: `${n(S.wins)} W · ${n(S.draws)} D · ${n(S.losses)} L`},
+  {label: 'Overall score', value: S.score + '%', sub: 'draw = half a win'},
+  ...main.map(c => ({label: `${cap(c.time_class)} rating`, value: n(c.current_rating), sub: `peak ${n(c.peak_rating)} · ${n(c.games)} games`})),
+]);
+
+legend('ratingLegend', main.map(c => [cap(c.time_class), CLASS_COLOR[c.time_class]]));
+lineChart('rating', main.map(c => ({name: cap(c.time_class), color: CLASS_COLOR[c.time_class],
+  points: D.rating.filter(r => r.time_class === c.time_class).map(r => ({x: +new Date(r.day), y: r.rating}))})));
+
+legend('wdlLegend', [['Win', 'win'], ['Draw', 'draw'], ['Loss', 'loss']]);
+wdlRows('byClass', D.by_class, r => cap(r.time_class));
+wdlRows('openW', D.openings.filter(o => o.my_color === 'white').slice(0, 12), r => r.opening_family);
+wdlRows('openB', D.openings.filter(o => o.my_color === 'black').slice(0, 12), r => r.opening_family);
+
+const TERM = {checkmated: 'Checkmate', resigned: 'Resignation', timeout: 'Out of time', abandoned: 'Abandoned'};
+['win', 'loss'].forEach(o => {
+  const rows = D.terminations.filter(t => t.outcome === o), tot = rows.reduce((a, r) => a + r.games, 0);
+  barRows(o === 'win' ? 'termW' : 'termL', rows.map(r => ({...r, pct: 100 * r.games / tot})), {
+    label: r => TERM[r.termination] || cap(r.termination), series: [{key: 'pct', color: o}], max: 100,
+    fmt: v => v.toFixed(0) + '%', right: r => n(r.games) + ' games'});
+});
+
+const phases = [...new Set(D.time_by_phase.map(r => r.phase))];
+const tClasses = [...new Set(D.time_by_phase.map(r => r.time_class))];
+legend('phaseLegend', tClasses.map(c => [cap(c), CLASS_COLOR[c]]));
+barRows('timePhase', phases.map(p => Object.assign({phase: p}, ...tClasses.map(c => ({[c]: (D.time_by_phase.find(r => r.phase === p && r.time_class === c) || {}).avg_seconds})))), {
+  label: r => strip(r.phase), series: tClasses.map(c => ({key: c, name: cap(c), color: CLASS_COLOR[c]})), fmt: v => v.toFixed(1) + 's'});
+barRows('clockEnd', D.clock_at_end.filter(r => r.outcome !== 'draw'), {
+  label: r => `${cap(r.time_class)} ${r.outcome === 'win' ? 'wins' : 'losses'}`, series: [{key: 'pct_clock_left', color: 's1'}], max: 100,
+  fmt: v => v.toFixed(0) + '%', right: r => n(r.games) + ' games'});
+
+const hr = h => (h % 12 || 12) + (h < 12 ? 'a' : 'p');
+scoreColumns('byHour', D.by_hour.filter(r => r.games >= 15), (r, long) => long ? `${hr(r.hour)}m to ${hr((r.hour + 1) % 24)}m` : hr(r.hour));
+scoreColumns('byWeekday', D.by_weekday, r => r.weekday);
+
+const scoreBar = {series: [{key: 'score', color: 's1'}], max: 100, fmt: v => v.toFixed(0) + '%', right: r => n(r.games) + ' games',
+  extra: r => `${r.wins} wins · ${r.draws} draws · ${r.losses} losses`};
+barRows('bySession', D.by_session_game.filter(r => r.games >= 10), {...scoreBar, label: r => `Game ${r.game_in_session}${r.game_in_session >= 8 ? '+' : ''}`});
+barRows('afterResult', D.after_result, {...scoreBar, label: r => `After a ${r.prev_outcome}`});
+barRows('byGap', D.by_rating_gap, {...scoreBar, label: r => strip(r.bucket)});
+
+// ---------------- engine section ----------------
+const E = $('engine');
+if (!D.has_engine) {
+  E.innerHTML = `<div class="card"><p class="sub" style="margin:0">Blunder analysis has not run yet: Stockfish is not installed on this machine. Once it is, re-run <code>run.py</code> and this section fills in with blunder rates by time control, game phase, clock pressure and think time, plus your costliest blunders.</p></div>`;
+} else {
+  const me = D.quality_overall.find(r => r.is_mine), opp = D.quality_overall.find(r => !r.is_mine), cv = D.conversion[0];
+  E.innerHTML = `
+  <p class="sub">${n(me.games)} games analysed. A blunder is a move that drops your winning chances by 30+ points, a mistake 20+, an inaccuracy 10+. Rates are per 100 moves.</p>
+  <div class="tiles" id="eTiles"></div>
+  <div class="grid" style="margin-top:14px">
+    <div class="card"><h3>Blunders per 100 moves, you vs opponents</h3><div class="legend" id="eLegend"></div><div class="rows" id="eClass"></div></div>
+    <div class="card"><h3>Your errors by game phase</h3><div class="legend" id="eLegend2"></div><div class="rows" id="ePhase"></div></div>
+    <div class="card"><h3>Your blunders by clock remaining</h3><div class="rows" id="eClock" style="margin-top:10px"></div></div>
+    <div class="card"><h3>Your blunders by time spent on the move</h3><p class="note" style="margin:0 0 10px">After move 5.</p><div class="rows" id="eThink"></div></div>
+    <div class="card"><h3>Your blunders by piece moved</h3><div class="rows" id="ePiece" style="margin-top:10px"></div></div>
+    <div class="card"><h3>Your accuracy by opening</h3><p class="note" style="margin:0 0 10px">Ten most-played families, whole game.</p><div class="rows" id="eOpen"></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Your blunders per 100 moves, by month</h3><div id="eMonth"></div></div>
+  <div class="card" style="margin-top:14px"><h3>Costliest blunders</h3><div class="scroll"><table id="eWorst"></table></div></div>`;
+  tiles('eTiles', [
+    {label: 'Your accuracy', value: me.accuracy + '%', sub: `opponents ${opp.accuracy}%`},
+    {label: 'Blunders per 100 moves', value: me.blunders.toFixed(1), sub: `opponents ${opp.blunders.toFixed(1)}`},
+    {label: 'Winning positions converted', value: (100 * cv.converted / cv.had_winning).toFixed(0) + '%', sub: `${n(cv.converted)} of ${n(cv.had_winning)} games at +3 or better`},
+    {label: 'Lost positions saved', value: (100 * cv.saved / cv.had_losing).toFixed(0) + '%', sub: `${n(cv.saved)} of ${n(cv.had_losing)} games at -3 or worse`},
+  ]);
+  const rate = v => v.toFixed(1), mv = r => n(r.moves) + ' moves';
+  legend('eLegend', [['You', 's1'], ['Opponents', 'other']]);
+  const cls = [...new Set(D.quality.map(r => r.time_class))];
+  barRows('eClass', cls.map(c => ({c, me: D.quality.find(r => r.time_class === c && r.is_mine).blunders, opp: D.quality.find(r => r.time_class === c && !r.is_mine).blunders})), {
+    label: r => cap(r.c), series: [{key: 'me', name: 'You', color: 's1'}, {key: 'opp', name: 'Opponents', color: 'other'}], fmt: rate});
+  legend('eLegend2', [['Blunders', 's1'], ['Mistakes', 's2'], ['Inaccuracies', 's3']]);
+  barRows('ePhase', D.quality_by_phase.filter(r => r.is_mine), {label: r => strip(r.bucket), fmt: rate,
+    series: [{key: 'blunders', name: 'Blunders', color: 's1'}, {key: 'mistakes', name: 'Mistakes', color: 's2'}, {key: 'inaccuracies', name: 'Inaccuracies', color: 's3'}]});
+  const one = {series: [{key: 'blunders', color: 's1'}], fmt: rate, right: mv};
+  barRows('eClock', D.quality_by_clock, {...one, label: r => strip(r.bucket)});
+  barRows('eThink', D.quality_by_think, {...one, label: r => strip(r.bucket)});
+  barRows('ePiece', D.quality_by_piece, {...one, label: r => r.bucket});
+  barRows('eOpen', D.quality_by_opening.sort((a, b) => b.games - a.games).slice(0, 10).sort((a, b) => b.accuracy - a.accuracy), {
+    label: r => `${r.opening_family} (${r.my_color[0].toUpperCase()})`, series: [{key: 'accuracy', color: 's1'}], max: 100, fmt: v => v.toFixed(0) + '%', right: r => n(r.games) + ' games'});
+  if (D.quality_by_month.length > 1) lineChart('eMonth', [{name: 'Blunders per 100 moves', color: 's1',
+    points: D.quality_by_month.map(r => ({x: +new Date(r.month + '-15'), y: r.blunders}))}], {yfmt: v => (+v).toFixed(1),
+    tipX: v => new Date(v).toLocaleDateString('en-US', {month: 'long', year: 'numeric'})});
+  const ev = v => (v > 0 ? '+' : '') + v.toFixed(1);
+  $('eWorst').innerHTML = `<tr><th>Date</th><th>Type</th><th>Opening</th><th>Move</th><th>Played</th><th>Best</th><th>Eval</th><th>Think</th><th>Result</th><th></th></tr>` +
+    D.worst_blunders.map(b => `<tr><td>${b.day}</td><td>${cap(b.time_class)}</td><td>${esc(b.opening_family)}</td><td>${b.move_number}</td><td><b>${esc(b.san)}</b></td><td>${esc(b.best_move || '')}</td>
+      <td>${ev(b.eval_before)} → ${ev(b.eval_after)}</td><td>${b.time_spent == null ? '' : b.time_spent + 's'}</td><td>${cap(b.outcome)}</td><td><a href="${esc(b.url)}" target="_blank" rel="noopener">Open</a></td></tr>`).join('');
+}
+
+// ---------------- takeaways ----------------
+const T = [];
+const big = D.openings.filter(o => o.games >= 25);
+if (big.length > 1) {
+  const best = big.reduce((a, b) => b.score > a.score ? b : a), worst = big.reduce((a, b) => b.score < a.score ? b : a);
+  T.push(`Best opening: <b>${esc(best.opening_family)}</b> as ${cap(best.my_color)} scores ${best.score}% over ${best.games} games. Weakest: <b>${esc(worst.opening_family)}</b> as ${cap(worst.my_color)} at ${worst.score}% over ${worst.games}.`);
+}
+const col = c => { const r = D.openings.filter(o => o.my_color === c); const g = r.reduce((a, o) => a + o.games, 0); return r.reduce((a, o) => a + o.score * o.games, 0) / g; };
+const early = D.by_session_game.filter(r => r.game_in_session <= 3), late = D.by_session_game.filter(r => r.game_in_session >= 4);
+const wavg = rs => rs.reduce((a, r) => a + r.score * r.games, 0) / rs.reduce((a, r) => a + r.games, 0);
+if (late.length) T.push(`Games 1 to 3 of a session score <b>${wavg(early).toFixed(0)}%</b>; from game 4 on that falls to <b>${wavg(late).toFixed(0)}%</b> (${late.reduce((a, r) => a + r.games, 0)} games).`);
+D.clock_at_end.filter(r => r.outcome === 'loss').forEach(r => T.push(`In ${r.time_class} losses you finish with <b>${r.pct_clock_left.toFixed(0)}%</b> of your clock unused.`));
+const lossT = D.terminations.filter(t => t.outcome === 'loss'), lt = lossT.reduce((a, r) => a + r.games, 0);
+const to = lossT.find(t => t.termination === 'timeout'); if (to) T.push(`Only <b>${(100 * to.games / lt).toFixed(0)}%</b> of your losses are on time; ${(100 * (lossT.find(t => t.termination === 'checkmated') || {games: 0}).games / lt).toFixed(0)}% end in checkmate on the board.`);
+const hrs = D.by_hour.filter(r => r.games >= 40);
+if (hrs.length > 1) { const b = hrs.reduce((a, c) => c.score > a.score ? c : a), w = hrs.reduce((a, c) => c.score < a.score ? c : a);
+  T.push(`Best hour: <b>${hr(b.hour)}m</b> at ${b.score}% (${b.games} games). Worst: <b>${hr(w.hour)}m</b> at ${w.score}% (${w.games} games).`); }
+if (D.has_engine) {
+  const c = D.quality_by_clock, th = D.quality_by_think;
+  if (c.length > 1) T.push(`You blunder <b>${c[0].blunders.toFixed(1)}</b> times per 100 moves with over half your clock left, and <b>${c[c.length - 1].blunders.toFixed(1)}</b> with under 10% left.`);
+  if (th.length > 1) T.push(`Moves played in under 2 seconds are blunders <b>${th[0].blunders.toFixed(1)}%</b> of the time; moves you spend over 30 seconds on, <b>${th[th.length - 1].blunders.toFixed(1)}%</b>.`);
+}
+$('takeaways').innerHTML = T.map(t => `<li>${t}</li>`).join('');
+</script>
+</body>
+</html>

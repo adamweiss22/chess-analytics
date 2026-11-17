@@ -1,0 +1,5 @@
+pyspark==3.5.3
+chess
+pandas
+pyarrow
+requests
