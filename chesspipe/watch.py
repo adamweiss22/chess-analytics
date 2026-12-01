@@ -9,7 +9,8 @@ background; that work is interrupted the moment a new game shows up.
     python -m chesspipe.watch                 run forever (what launchd runs)
     python -m chesspipe.watch --once          one poll, analyse anything new, exit
     python -m chesspipe.watch --replay ID     forget a game, then pick it up as if new
-    python -m chesspipe.watch --install       run in the background at login (launchd)
+    python -m chesspipe.watch --install       run in the background at login (launchd);
+                                              add --no-backfill to skip re-analysing old games
     python -m chesspipe.watch --uninstall
     python -m chesspipe.watch --status
 """
@@ -205,11 +206,12 @@ def replay(game_id):
     log(f"forgot {game_id}; it will be picked up as a new game on the next poll")
 
 
-def install():
+def install(backfill=True):
     config.DATA.mkdir(parents=True, exist_ok=True)
     plist = {
         "Label": config.LAUNCHD_LABEL,
-        "ProgramArguments": [sys.executable, "-m", "chesspipe.watch"],
+        "ProgramArguments": [sys.executable, "-m", "chesspipe.watch"]
+        + ([] if backfill else ["--no-backfill"]),
         "WorkingDirectory": str(config.ROOT),
         "RunAtLoad": True,
         "KeepAlive": True,
@@ -260,7 +262,7 @@ if __name__ == "__main__":
     p.add_argument("--status", action="store_true")
     a = p.parse_args()
     if a.install:
-        install()
+        install(backfill=not a.no_backfill)
     elif a.uninstall:
         uninstall()
     elif a.status:
