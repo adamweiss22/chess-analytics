@@ -18,9 +18,24 @@ REPORT = ROOT / "report.html"
 API = "https://api.chess.com/pub/player/{user}/games"
 USER_AGENT = "chess-analytics-pipeline/0.1"
 
-# Stockfish: nodes searched per position. ~60k is about depth 12-14, plenty to
-# catch blunders in amateur games at roughly 3-5 seconds per game per core.
-ENGINE_NODES = int(os.environ.get("ENGINE_NODES", "60000"))
-
 # Win-probability drop thresholds (percentage points), same scheme Lichess uses.
 INACCURACY, MISTAKE, BLUNDER = 10, 20, 30
+# Below these drops a move is graded Excellent / Good. Drops between GOOD and
+# INACCURACY get no grade.
+EXCELLENT, GOOD = 2, 5
+# "Only move": you played the engine's choice, and the second-best move would
+# have cost at least this much win probability.
+ONLY_MOVE_GAP = 20
+
+# ---- Serving store + deep per-game analysis (real-time path) ----
+DB = DATA / "chess.db"
+DEEP_NODES = int(os.environ.get("DEEP_NODES", "1500000"))  # per position
+POSITION_TIME_CAP = 10.0  # seconds; guards against a stalled search
+MULTIPV = 3               # engine lines kept per position (best + 2 alternatives)
+LINE_PLIES = 8            # length of each stored line
+CPU = os.cpu_count() or 4
+REALTIME_THREADS = CPU    # a just-finished game gets the whole machine
+BACKFILL_THREADS = 2      # re-analysis of old games stays in the background
+POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "20"))
+WATCH_LOG = DATA / "watcher.log"
+LAUNCHD_LABEL = "local.chess-analytics.watcher"

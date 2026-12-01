@@ -121,6 +121,43 @@ ENGINE_QUERIES = {
 }
 
 
+EVAL_COLS = {"game_id": "string", "ply": "int", "eval_before": "int", "eval_after": "int",
+             "cp_loss": "int", "win_drop": "double", "accuracy": "double", "label": "string",
+             "best_move": "string"}
+
+
+def load_evals(spark):
+    """Per-move evaluations: the deep analysis in SQLite, plus the older shallow
+    parquet evals for any game the deep analysis has not reached yet."""
+    from pyspark.sql import functions as F
+    from . import db
+
+    def shape(df):
+        return df.select([F.col(c).cast(t).alias(c) for c, t in EVAL_COLS.items()])
+
+    frames = []
+    if config.DB.exists():
+        conn = db.connect()
+        pdf = db.evals_frame(conn)
+        conn.close()
+        if len(pdf):
+            # hand off through parquet: Spark 3.5's pandas bridge breaks on Python 3.12
+            snap = config.DATA / "silver" / "evals_deep.parquet"
+            pdf.to_parquet(snap, index=False)
+            frames.append(shape(spark.read.parquet(str(snap))))
+    if config.SILVER_EVALS.exists() and any(config.SILVER_EVALS.glob("*.parquet")):
+        legacy = shape(spark.read.parquet(str(config.SILVER_EVALS)))
+        if frames:
+            legacy = legacy.join(frames[0].select("game_id").distinct(), "game_id", "left_anti")
+        frames.append(legacy)
+    if not frames:
+        return None
+    out = frames[0]
+    for f in frames[1:]:
+        out = out.unionByName(f)
+    return out
+
+
 def _plain(v):
     if isinstance(v, (datetime.date, datetime.datetime)):
         return v.isoformat()
@@ -149,9 +186,10 @@ def build(spark, user=config.USERNAME):
             FROM games WHERE rated) WHERE pre_rating IS NOT NULL""").createOrReplaceTempView("gaps")
 
     queries = dict(QUERIES)
-    has_evals = config.SILVER_EVALS.exists() and any(config.SILVER_EVALS.glob("*.parquet"))
+    evals = load_evals(spark)
+    has_evals = evals is not None
     if has_evals:
-        spark.read.parquet(str(config.SILVER_EVALS)).createOrReplaceTempView("evals")
+        evals.createOrReplaceTempView("evals")
         spark.sql("""
             SELECT g.*, m.ply, m.san, m.move_number, m.is_mine, m.time_spent, m.clock_frac,
                    e.cp_loss, e.win_drop, e.accuracy, e.label, e.best_move,

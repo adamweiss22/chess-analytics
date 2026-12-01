@@ -1,19 +1,22 @@
 # Chess play-style pipeline
 
-Pulls every game from a chess.com account, runs it through a small
-bronze / silver / gold pipeline (PySpark + Stockfish), and renders a
-self-contained HTML report on openings, clock use, sessions and blunders.
+Pulls every game from a chess.com account, analyses every move with
+Stockfish (best move, best line, top alternatives, a grade for the move
+played), and renders a self-contained HTML report on openings, clock use,
+sessions and blunders.
+
+Two paths share one store:
 
 ```
-chess.com API ──> bronze/games      raw monthly JSON, incremental
-                    │  PySpark
-                    ├─> silver/games   one row per game, from my side
-                    ├─> silver/moves   one row per ply, with clock times
-                    │  Stockfish (one engine per core, incremental)
-                    ├─> silver/evals   one row per ply: eval, win-chance drop, label
-                    │  Spark SQL
-                    └─> gold/*         ~22 aggregate tables + report_data.json
-                                         └─> report.html
+                     ┌──────────── real-time path (watcher) ────────────┐
+chess.com API ─poll─>│ new game ─> Stockfish, all cores ─> SQLite ─> macOS │
+  (every 20s, ETag)  │             (best line + 2 alternatives,  data/   notification
+                     │              grade per move)              chess.db │
+                     └──────────────────────────────────────────────┬────┘
+                                                                    │
+                     ┌──────────── batch path (run.py) ─────────────┴────┐
+bronze/games ─PySpark─> silver/games, silver/moves ─Spark SQL─> gold/* ─> report.html
+(raw monthly JSON)                                  (joins evals from SQLite)
 ```
 
 ## Setup
@@ -23,39 +26,85 @@ Needs Python 3.10+, Java 17 (for Spark) and a Stockfish binary.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-brew install stockfish        # or set STOCKFISH_PATH to a binary
+brew install stockfish        # or put a binary at .engine/stockfish, or set STOCKFISH_PATH
 ```
 
-## Run
+## Real-time analysis
+
+```bash
+.venv/bin/python -m chesspipe.watch --install   # run in the background from login
+.venv/bin/python -m chesspipe.watch --status
+.venv/bin/python -m chesspipe.watch --uninstall
+```
+
+chess.com has no push API, so the watcher polls the current month's archive
+every 20 seconds with an ETag; an unchanged archive is a bodiless 304. When a
+game appears it is analysed with every core (about 10-25 s for a typical game)
+and a notification shows your accuracy, error counts and worst move. When idle,
+the watcher re-analyses older games at full depth on two cores, and stops the
+moment a new game arrives. Logs go to `data/watcher.log`.
+
+To look at one game's analysis in the terminal:
+
+```bash
+.venv/bin/python -m chesspipe.analyze <game_id>
+```
+
+`--once` runs a single poll and exits; `--replay <game_id>` forgets a game so
+the next poll treats it as new (for testing).
+
+## Batch report
 
 ```bash
 .venv/bin/python run.py --user <chess.com username>
 ```
 
-Then open `report.html`. Useful flags:
+Then open `report.html`. The engine stage here only analyses games that have
+no analysis at all; the watcher handles the rest.
 
 | Flag | Effect |
 |---|---|
-| `--engine-limit 200` | analyse only the 200 newest unanalysed games |
-| `--engine-nodes 150000` | deeper search per position (default 60000) |
+| `--engine-limit 200` | analyse at most 200 games this run |
+| `--engine-nodes N` | nodes per position (default 1,500,000) |
 | `--skip-engine` | no Stockfish stage |
 | `--skip-ingest` | reuse what is already downloaded |
 | `--refresh-all` | re-download every month |
 
-Re-runs are incremental: finished months are not downloaded again and
-games that already have evaluations are not re-analysed.
-
 ## How moves are graded
 
-Each position is evaluated by Stockfish and converted to a win probability.
-A move that drops the mover's win probability by 30+ points is a blunder,
-20+ a mistake, 10+ an inaccuracy (the same scheme Lichess uses).
+Every position is searched to 1.5M nodes with the top 3 lines kept, and the
+evaluation is turned into a win probability (Lichess's model). Each move is
+graded by how much it cost the mover:
+
+| Grade | Rule |
+|---|---|
+| Only move | the engine's choice, when the 2nd-best move was 20+ points worse (recaptures excluded) |
+| Best | the engine's choice |
+| Excellent | lost < 2 points of win probability |
+| Good | lost < 5 |
+| *(none)* | lost 5-10 |
+| Inaccuracy | lost 10+ |
+| Mistake | lost 20+ |
+| Blunder | lost 30+ |
+
+## Data model (`data/chess.db`)
+
+- `games` – one row per game from your side: result, ratings, opening, PGN,
+  and `discovered_at` (when the watcher first saw it).
+- `moves` – one row per move: position before it (FEN), move played, clock and
+  think time, evaluation before and after, the engine's best move and line,
+  the top 3 lines as JSON, win probability before/after, accuracy and grade.
+- `analyses` – one row per analysed game: engine settings, time taken, both
+  sides' accuracy and grade counts.
+- `poll_state` – ETags for the watcher.
 
 ## Layout
 
-- `chesspipe/ingest.py` – chess.com API to bronze
-- `chesspipe/transform.py` – Spark job: bronze to silver games and moves
-- `chesspipe/engine.py` – Stockfish evaluation of every ply
+- `chesspipe/watch.py` – poller, notifications, launchd install
+- `chesspipe/analyze.py` – deep per-game Stockfish analysis and grading
+- `chesspipe/db.py`, `model.py` – SQLite schema and game normalisation
+- `chesspipe/ingest.py` – bulk download to the raw layer
+- `chesspipe/transform.py` – Spark job: raw layer to silver games and moves
 - `chesspipe/gold.py` – Spark SQL aggregates
 - `chesspipe/report.py`, `report_template.html` – the HTML report
-- `run.py` – runs all stages in order
+- `run.py` – the batch pipeline
