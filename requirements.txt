@@ -5,3 +5,4 @@ pyarrow
 requests
 zstandard
 scikit-learn
+torch

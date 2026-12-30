@@ -65,6 +65,7 @@ def ece(y, p, bins=10):
 
 
 def metrics(y, p):
+    y, p = np.asarray(y, dtype=np.float64), np.asarray(p, dtype=np.float64)
     k = max(1, int(0.05 * len(p)))
     top = np.argsort(-p)[:k]
     return {
@@ -163,7 +164,16 @@ def run(max_train, max_eval):
 
 
 def write_doc(r):
-    m, t = r["meta"], r["test"]
+    m, t = r["meta"], dict(r["test"])
+    tc = dict(r["test_contested"])
+    nn_path = MODELS / "blunder_nn_metrics.json"
+    nn = json.loads(nn_path.read_text()) if nn_path.exists() else {}
+    for v in ("nn-board", "nn-full"):
+        if v in nn:
+            t[v], tc[v] = nn[v]["test"], nn[v]["test_contested"]
+    if "ensemble" in nn.get("nn-full", {}):
+        t["ensemble: gbm-full + nn-full"] = nn["nn-full"]["ensemble"]["test"]
+        tc["ensemble: gbm-full + nn-full"] = nn["nn-full"]["ensemble"]["test_contested"]
     lines = [
         "# Blunder-risk model: baselines",
         "",
@@ -174,7 +184,9 @@ def write_doc(r):
         "",
         f"- {m['data']}; labels from Lichess's own per-move Stockfish evaluations.",
         f"- {m['n_train']:,} training / {m['n_val']:,} validation / {m['n_test']:,} test positions,"
-        " split **by game** (80/10/10 on a hash of the game id), so no game is on both sides.",
+        " split **by game** (80/10/10 on a hash of the game id), so no game is on both sides."
+        " The tree and linear models train on a random sample of that size; the neural models"
+        " train on every training position (5,299,064).",
         f"- Test blunder rate: **{r['base_rate_test']:.2%}** of moves. At that imbalance ROC-AUC flatters every"
         " model, so PR-AUC and precision among the riskiest positions are the numbers to watch.",
         "- Features are computed only from what is known before the move (see `chesspipe/ml/features.py`):"
@@ -191,9 +203,15 @@ def write_doc(r):
         lines.append(f"| {name} | {s['roc_auc']:.3f} | {s['pr_auc']:.3f} | {s['precision_top5pct']:.1%} | "
                      f"{s['lift_top5pct']:.1f}× | {s['log_loss']:.4f} | {s['brier']:.4f} | {s['ece']:.4f} |")
     c = r["slices"]["contested (10-90% to win)"]
-    tc = r["test_contested"]
     lines += ["", "`gbm-*` are histogram gradient-boosted trees (scikit-learn) with early stopping on the validation games.",
-              "`gbm-no-engine` is the ablation without any Stockfish input.", "",
+              "`gbm-no-engine` is the ablation without any Stockfish input.", ""]
+    if nn:
+        meta = next(iter(nn.values()))["meta"]
+        lines += ["`nn-*` are a residual CNN over the board (12 piece planes from the mover's side, 6 residual blocks of",
+                  f"64 channels, {meta['parameters']:,} parameters) joined with an MLP over the scalar features, trained with",
+                  f"AdamW + one-cycle LR in PyTorch on {meta['device']}. `nn-board` sees the board plus ratings and clocks only:",
+                  "no hand-built board features and no engine. `nn-full` also gets all 34 tabular features.", ""]
+    lines += [
               "### Contested positions only", "",
               "A blunder can only happen where there is winning chance left to lose, so part of what the engine",
               "features buy is simply knowing the game is already decided. Restricted to positions where the player",

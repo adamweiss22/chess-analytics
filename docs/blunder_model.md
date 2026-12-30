@@ -6,7 +6,7 @@ costs the player 30+ points of winning probability according to Stockfish.
 ## Data
 
 - Lichess rated blitz+rapid with engine evals, 2026-11 sample; labels from Lichess's own per-move Stockfish evaluations.
-- 4,000,000 training / 600,000 validation / 661,235 test positions, split **by game** (80/10/10 on a hash of the game id), so no game is on both sides.
+- 4,000,000 training / 600,000 validation / 661,235 test positions, split **by game** (80/10/10 on a hash of the game id), so no game is on both sides. The tree and linear models train on a random sample of that size; the neural models train on every training position (5,299,064).
 - Test blunder rate: **3.32%** of moves. At that imbalance ROC-AUC flatters every model, so PR-AUC and precision among the riskiest positions are the numbers to watch.
 - Features are computed only from what is known before the move (see `chesspipe/ml/features.py`): ratings, both clocks, the previous moves' think times, board features (legal moves, captures and checks available, material, hanging and pinned pieces, king-zone attacks), and the engine's evaluation of the current position. Think time on the move itself is excluded.
 
@@ -20,9 +20,17 @@ costs the player 30+ points of winning probability according to Stockfish.
 | gbm-context | 0.690 | 0.062 | 8.0% | 2.4× | 0.1371 | 0.0316 | 0.0009 |
 | gbm-no-engine | 0.793 | 0.116 | 15.0% | 4.5× | 0.1261 | 0.0306 | 0.0006 |
 | gbm-full | 0.884 | 0.234 | 25.6% | 7.7× | 0.1075 | 0.0282 | 0.0008 |
+| nn-board | 0.801 | 0.119 | 15.2% | 4.6× | 0.1251 | 0.0305 | 0.0011 |
+| nn-full | 0.890 | 0.237 | 26.2% | 7.9× | 0.1060 | 0.0280 | 0.0006 |
+| ensemble: gbm-full + nn-full | 0.892 | 0.245 | 26.6% | 8.0× | 0.1054 | 0.0279 | 0.0014 |
 
 `gbm-*` are histogram gradient-boosted trees (scikit-learn) with early stopping on the validation games.
 `gbm-no-engine` is the ablation without any Stockfish input.
+
+`nn-*` are a residual CNN over the board (12 piece planes from the mover's side, 6 residual blocks of
+64 channels, 602,001 parameters) joined with an MLP over the scalar features, trained with
+AdamW + one-cycle LR in PyTorch on mps. `nn-board` sees the board plus ratings and clocks only:
+no hand-built board features and no engine. `nn-full` also gets all 34 tabular features.
 
 ### Contested positions only
 
@@ -37,6 +45,9 @@ to move has a 10–90% chance of winning (479,359 test positions, 3.48% blunder 
 | gbm-context | 0.737 | 0.079 | 10.3% | 3.0× |
 | gbm-no-engine | 0.790 | 0.123 | 15.8% | 4.5× |
 | gbm-full | 0.875 | 0.232 | 26.1% | 7.5× |
+| nn-board | 0.800 | 0.126 | 16.2% | 4.6× |
+| nn-full | 0.882 | 0.235 | 26.4% | 7.6× |
+| ensemble: gbm-full + nn-full | 0.884 | 0.243 | 26.9% | 7.7× |
 
 ## Where it works (gbm-full, by slice)
 

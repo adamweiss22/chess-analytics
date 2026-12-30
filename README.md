@@ -84,6 +84,7 @@ calibration and caveats: **[docs/blunder_model.md](docs/blunder_model.md)**.
 .venv/bin/python -m chesspipe.ml.lichess --max-games 100000   # stream a capped sample of the Lichess open database
 .venv/bin/python -m chesspipe.ml.dataset                      # Spark: games -> 6.6M labelled positions, split by game
 .venv/bin/python -m chesspipe.ml.baseline                     # train + evaluate baselines, write the results doc
+.venv/bin/python -m chesspipe.ml.neural --variant nn-full     # residual CNN over the board + features (PyTorch, Apple GPU)
 ```
 
 - **Data:** the [Lichess open database](https://database.lichess.org) (CC0).
@@ -97,6 +98,23 @@ calibration and caveats: **[docs/blunder_model.md](docs/blunder_model.md)**.
   will score live positions, so training and serving cannot drift apart.
 - **Splits** are by game, so positions from one game never leak across train
   and test.
+- **Neural model** (`chesspipe/ml/neural.py`): boards are stored as 12 bitboards
+  (96 bytes a position, so 5.3M positions fit in ~500 MB of RAM) and expanded to
+  12×8×8 planes on the GPU per batch, then fed to a 6-block residual CNN joined
+  with an MLP over the tabular features. `nn-board` sees only the board, ratings
+  and clocks, to test whether the network learns board features on its own.
+
+Results on 661k held-out positions (3.3% blunder rate; full tables in
+[docs/blunder_model.md](docs/blunder_model.md)):
+
+| Model | PR-AUC | Precision, riskiest 5% | Lift |
+|---|---:|---:|---:|
+| low-clock rule | 0.043 | 4.6% | 1.4× |
+| gbm-no-engine | 0.116 | 15.0% | 4.5× |
+| nn-board (raw board, no hand-built features) | 0.119 | 15.2% | 4.6× |
+| gbm-full | 0.234 | 25.6% | 7.7× |
+| nn-full | 0.237 | 26.2% | 7.9× |
+| ensemble: gbm-full + nn-full | **0.245** | **26.6%** | **8.0×** |
 
 ## Batch report
 
@@ -154,5 +172,5 @@ graded by how much it cost the mover:
 - `chesspipe/transform.py` – Spark job: raw layer to silver games and moves
 - `chesspipe/gold.py` – Spark SQL aggregates
 - `chesspipe/report.py`, `report_template.html` – the HTML report
-- `chesspipe/ml/` – blunder-risk model: Lichess ingest, features, Spark dataset job, baselines
+- `chesspipe/ml/` – blunder-risk model: Lichess ingest, features, Spark dataset job, baselines, neural model
 - `run.py` – the batch pipeline
