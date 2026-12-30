@@ -92,7 +92,7 @@ def game_detail(conn, game_id):
         summary = {k: a[k] for k in a.keys()}
         summary["my_grades"] = json.loads(summary["my_grades"] or "{}")
         summary["opp_grades"] = json.loads(summary["opp_grades"] or "{}")
-    return {"game": game, "analysis": summary, "requested": requested,
+    return {"game": game, "analysis": summary, "requested": requested, "me": config.USERNAME,
             "start_fen": start, "moves": moves}
 
 
