@@ -1,5 +1,7 @@
 """Silver: Spark job turning raw archives into a games table and a moves table."""
+import os
 import re
+import sys
 
 from pyspark.sql import SparkSession, Window, functions as F, types as T
 
@@ -53,6 +55,10 @@ def parse_moves(pgn):
 
 
 def spark_session():
+    # Python workers must run the same interpreter as the driver (this venv),
+    # not whatever python3 is first on PATH.
+    os.environ["PYSPARK_PYTHON"] = sys.executable
+    os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
     return (SparkSession.builder.master("local[*]").appName("chesspipe")
             .config("spark.sql.shuffle.partitions", "8")
             .config("spark.ui.showConsoleProgress", "false")

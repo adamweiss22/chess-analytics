@@ -74,6 +74,30 @@ To run the UI without the watcher: `.venv/bin/python -m chesspipe.ui`.
 The board is [chessground](https://github.com/lichess-org/chessground)
 (GPL-3.0), loaded from the jsDelivr CDN rather than copied into this repo.
 
+## Blunder-risk model (ML)
+
+Predicts, before a move is played, the probability that it will be a blunder
+(a move that costs 30+ points of winning probability). Results, ablations,
+calibration and caveats: **[docs/blunder_model.md](docs/blunder_model.md)**.
+
+```bash
+.venv/bin/python -m chesspipe.ml.lichess --max-games 100000   # stream a capped sample of the Lichess open database
+.venv/bin/python -m chesspipe.ml.dataset                      # Spark: games -> 6.6M labelled positions, split by game
+.venv/bin/python -m chesspipe.ml.baseline                     # train + evaluate baselines, write the results doc
+```
+
+- **Data:** the [Lichess open database](https://database.lichess.org) (CC0).
+  The downloader streams and decompresses the monthly file on the fly, keeping
+  rated blitz/rapid games that carry Stockfish evaluations and clocks on every
+  move (about 1 game in 14), so a 30 GB file costs only the few hundred MB read.
+- **Features** (`chesspipe/ml/features.py`) use only what is known before the
+  move: ratings, both clocks, recent think times, board structure (legal moves,
+  captures/checks available, material, hanging and pinned pieces, king-zone
+  attacks) and the engine's evaluation of the current position. The same code
+  will score live positions, so training and serving cannot drift apart.
+- **Splits** are by game, so positions from one game never leak across train
+  and test.
+
 ## Batch report
 
 ```bash
@@ -130,4 +154,5 @@ graded by how much it cost the mover:
 - `chesspipe/transform.py` – Spark job: raw layer to silver games and moves
 - `chesspipe/gold.py` – Spark SQL aggregates
 - `chesspipe/report.py`, `report_template.html` – the HTML report
+- `chesspipe/ml/` – blunder-risk model: Lichess ingest, features, Spark dataset job, baselines
 - `run.py` – the batch pipeline

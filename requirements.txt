@@ -3,3 +3,5 @@ chess
 pandas
 pyarrow
 requests
+zstandard
+scikit-learn
