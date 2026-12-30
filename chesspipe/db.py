@@ -5,6 +5,7 @@ WAL mode lets readers keep working while the watcher writes.
 """
 import json
 import sqlite3
+import time
 
 from . import config
 from .model import is_standard, normalize_game
@@ -81,6 +82,12 @@ CREATE TABLE IF NOT EXISTS moves (
     grade         TEXT,              -- Only move / Best / Excellent / Good / Inaccuracy /
                                      -- Mistake / Blunder; NULL for 5-10 point drops
     PRIMARY KEY (game_id, ply)
+);
+
+-- Games the UI asked to have analysed now; the watcher takes them first.
+CREATE TABLE IF NOT EXISTS analysis_requests (
+    game_id      TEXT PRIMARY KEY REFERENCES games(game_id),
+    requested_at REAL
 );
 
 CREATE TABLE IF NOT EXISTS poll_state (
@@ -163,6 +170,22 @@ def save_analysis(conn, game_id, rows, summary):
         conn.execute(
             f"INSERT OR REPLACE INTO analyses ({', '.join(cols)}) "
             f"VALUES ({', '.join('?' * len(cols))})", [summary[c] for c in cols])
+
+
+def request_analysis(conn, game_id):
+    with conn:
+        conn.execute("INSERT OR IGNORE INTO analysis_requests VALUES (?, ?)",
+                     (game_id, time.time()))
+
+
+def next_request(conn):
+    r = conn.execute("SELECT game_id FROM analysis_requests ORDER BY requested_at LIMIT 1").fetchone()
+    return r[0] if r else None
+
+
+def clear_request(conn, game_id):
+    with conn:
+        conn.execute("DELETE FROM analysis_requests WHERE game_id = ?", (game_id,))
 
 
 def evals_frame(conn):

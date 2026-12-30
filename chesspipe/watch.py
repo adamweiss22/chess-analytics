@@ -154,13 +154,16 @@ def run(once=False, backfill=True, user=config.USERNAME):
     pending, last_poll, failed = [], 0.0, set()
     log(f"watching {user}: polling every {config.POLL_SECONDS}s, "
         f"{analyzer.name} at {config.DEEP_NODES:,} nodes/position")
+    if not once:
+        from . import ui
+        ui.serve_in_background(log)
 
     def due_poll():
         nonlocal last_poll
         if time.time() - last_poll >= config.POLL_SECONDS:
             last_poll = time.time()
             pending.extend(g for g in poller.poll() if g not in pending)
-        return bool(pending)
+        return bool(pending) or db.next_request(conn) is not None
 
     try:
         while True:
@@ -168,6 +171,17 @@ def run(once=False, backfill=True, user=config.USERNAME):
             if pending:
                 ids, pending[:] = list(pending), []
                 handle_new(conn, analyzer, ids)
+                continue
+            req = db.next_request(conn)
+            if req:
+                log(f"analysis requested from the UI: {req}")
+                try:
+                    s = analyse_safely(analyzer, conn, req, log=log,
+                                       threads=config.REALTIME_THREADS)
+                    log(f"  analysed {s['plies']} moves in {s['seconds']}s")
+                except ENGINE_ERRORS:
+                    log(f"  giving up on {req}")
+                db.clear_request(conn, req)
                 continue
             if once:
                 return
@@ -184,7 +198,7 @@ def run(once=False, backfill=True, user=config.USERNAME):
                     left = len(db.backfill_queue(conn))
                     log(f"backfill: {todo[0]} in {s['seconds']}s, {left} games left")
             else:
-                time.sleep(max(1.0, config.POLL_SECONDS - (time.time() - last_poll)))
+                time.sleep(1.0)   # due_poll() only calls chess.com every POLL_SECONDS
     finally:
         analyzer.close()
 

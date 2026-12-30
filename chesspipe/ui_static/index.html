@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game review</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.1.1/assets/chessground.base.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.1.1/assets/chessground.brown.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.1.1/assets/chessground.cburnett.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="games" id="games">
+    <div class="games-head">
+      <h1>Game review</h1>
+      <input id="search" type="search" placeholder="Opponent or opening" aria-label="Search games">
+      <div class="filters" role="group" aria-label="Filter games">
+        <select id="fClass" aria-label="Time control">
+          <option value="">All time controls</option>
+          <option value="bullet">Bullet</option>
+          <option value="blitz">Blitz</option>
+          <option value="rapid">Rapid</option>
+          <option value="daily">Daily</option>
+        </select>
+        <label class="check"><input type="checkbox" id="fAnalysed"> Analysed only</label>
+      </div>
+    </div>
+    <ul class="game-list" id="gameList" aria-label="Games"></ul>
+  </aside>
+
+  <main class="review" id="review">
+    <header class="game-head" id="gameHead"></header>
+    <div class="workspace">
+      <section class="board-col">
+        <div class="board-row">
+          <div class="evalbar" id="evalbar" aria-hidden="true"><div class="evalbar-white" id="evalWhite"></div><span id="evalText"></span></div>
+          <div class="board-wrap"><div id="board" class="board"></div></div>
+        </div>
+        <div class="explore" id="exploreBar" hidden>
+          <span id="exploreText"></span>
+          <button type="button" id="exploreBack">Back to game</button>
+        </div>
+        <div class="controls">
+          <button type="button" id="btnStart" title="Start (Home)" aria-label="Start">⏮</button>
+          <button type="button" id="btnPrev" title="Previous move (←)" aria-label="Previous move">◀</button>
+          <button type="button" id="btnNext" title="Next move (→)" aria-label="Next move">▶</button>
+          <button type="button" id="btnEnd" title="End (End)" aria-label="End">⏭</button>
+          <button type="button" id="btnMistake" title="Your next mistake or blunder (N)">Next mistake</button>
+          <button type="button" id="btnFlip" title="Flip board (F)">Flip</button>
+          <label class="check"><input type="checkbox" id="showHint"> Show best move here</label>
+        </div>
+        <div class="graph-card">
+          <div class="graph-title">White's winning chances <span class="muted">· click to jump · dots are your mistakes and blunders</span></div>
+          <div id="graph" class="graph"></div>
+        </div>
+      </section>
+      <section class="side-col">
+        <div class="card" id="moveDetail"></div>
+        <div class="card moves-card">
+          <div class="legend" id="gradeLegend"></div>
+          <div class="moves" id="moveList"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<div id="tip" class="tip" hidden></div>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

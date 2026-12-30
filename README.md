@@ -53,6 +53,27 @@ To look at one game's analysis in the terminal:
 `--once` runs a single poll and exits; `--replay <game_id>` forgets a game so
 the next poll treats it as new (for testing).
 
+## Review UI
+
+While the watcher runs, open **http://localhost:8800** for a move-by-move
+review of any game:
+
+- a board you can step through (← →, Home/End, **N** for your next mistake,
+  **F** to flip), with a green arrow for the move you should have played
+- an evaluation bar, and a graph of White's winning chances with your
+  mistakes and blunders marked; click it to jump
+- for each move: its grade, your winning chances before and after, think
+  time, and the engine's top 3 moves. Click any move in a line to see that
+  line on the board
+- the move list colour-coded by grade, and both sides' accuracy and grade counts
+
+Games without the deep analysis get an **Analyse this game** button; the
+watcher picks the request up within a second and the page fills itself in.
+To run the UI without the watcher: `.venv/bin/python -m chesspipe.ui`.
+
+The board is [chessground](https://github.com/lichess-org/chessground)
+(GPL-3.0), loaded from the jsDelivr CDN rather than copied into this repo.
+
 ## Batch report
 
 ```bash
@@ -96,11 +117,13 @@ graded by how much it cost the mover:
   the top 3 lines as JSON, win probability before/after, accuracy and grade.
 - `analyses` – one row per analysed game: engine settings, time taken, both
   sides' accuracy and grade counts.
+- `analysis_requests` – games the UI asked to have analysed now.
 - `poll_state` – ETags for the watcher.
 
 ## Layout
 
 - `chesspipe/watch.py` – poller, notifications, launchd install
+- `chesspipe/ui.py`, `ui_static/` – the review UI and its JSON API
 - `chesspipe/analyze.py` – deep per-game Stockfish analysis and grading
 - `chesspipe/db.py`, `model.py` – SQLite schema and game normalisation
 - `chesspipe/ingest.py` – bulk download to the raw layer

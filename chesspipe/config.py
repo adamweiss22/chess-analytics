@@ -39,3 +39,4 @@ BACKFILL_THREADS = 2      # re-analysis of old games stays in the background
 POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "20"))
 WATCH_LOG = DATA / "watcher.log"
 LAUNCHD_LABEL = "local.chess-analytics.watcher"
+UI_PORT = int(os.environ.get("UI_PORT", "8800"))  # http://localhost:8800, served by the watcher
